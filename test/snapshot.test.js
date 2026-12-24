@@ -1,10 +1,12 @@
+import "./env.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
 import os from "node:os";
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
-import { regenerate } from "../src/snapshot.js";
-import { dashboardHtml } from "../src/dashboard.js";
+import { buildSnapshot, saveSnapshot } from "../src/core/snapshot.js";
+import { loadFiles } from "../src/core/load.js";
+import { dashboardHtml } from "../src/web/dashboard.js";
 
 async function setup() {
   const root = await mkdtemp(path.join(os.tmpdir(), "pstatus-"));
@@ -46,19 +48,23 @@ async function setup() {
   };
 }
 
-test("does not replace the snapshot after a status-file read failure by default", async () => {
+test("a file that cannot be read is a warning, and keeps its items from the last snapshot", async () => {
   const { config } = await setup();
-  const result = await regenerate(config);
-  assert.equal(result.snapshot, null);
-  assert.match(result.warnings.at(-1), /Snapshot was not replaced/);
-  assert.match(result.warnings.join("\n"), /missing\.md/);
-  await assert.rejects(readFile(path.join(config.output, "pstatus-data.json")), /ENOENT/);
+  const loaded = await loadFiles(config);
+  const snapshot = buildSnapshot(config, loaded);
+  assert.match(snapshot.warnings.join("\n"), /missing\.md: does not exist/);
+  assert.deepEqual(snapshot.projects.map((project) => project.name), ["Configured Label"]);
+  const kept = { title: "Kept", status: "TODO", source: { letter: "C", line: 2 } };
+  const previous = { ...snapshot, projects: [...snapshot.projects, { name: "Missing", statusFile: "m", statusFiles: ["m"], records: [kept] }] };
+  const again = buildSnapshot(config, loaded, previous);
+  assert.deepEqual(again.projects.map((project) => [project.name, project.records.length]), [["Configured Label", 2], ["Missing", 1]]);
 });
 
-test("writes snapshots and dashboard when overwrite on error is enabled", async () => {
+test("writes snapshots and the dashboard, and nothing when they say the same", async () => {
   const { config, root, rootName } = await setup();
-  const result = await regenerate(config, { overwriteOnError: true });
-  assert.equal(result.snapshot.projects.length, 1);
+  const snapshot = buildSnapshot(config, await loadFiles(config));
+  assert.equal(await saveSnapshot(config, snapshot), true);
+  assert.equal(await saveSnapshot(config, { ...snapshot, generated: "later" }, snapshot), false);
   const saved = JSON.parse(await readFile(path.join(config.output, "pstatus-data.json"), "utf8"));
   assert.equal(saved.config, `tmp/${rootName}/pstatus.json`);
   assert.equal(saved.projects[0].name, "Configured Label");

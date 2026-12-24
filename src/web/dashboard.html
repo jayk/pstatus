@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>{{PAGE_TITLE}}</title>
+  <style>{{STYLES}}</style>
+</head>
+<body>
+  <main class="page">
+    <header class="page-header">
+      <h1>{{PAGE_TITLE}} <span>Cross-project status dashboard</span></h1>
+    </header>
+    <div id="controls">
+      <div class="control-top-row">
+        <input id="search" aria-label="Search" placeholder="Search" spellcheck="false">
+        <!-- advanced -->
+        <label class="advanced-toggle" title="Search with a DTL expression about $item, such as $item.status == &quot;WIP&quot;. Starting with $ turns this on.">
+          <input id="advanced" type="checkbox"> Advanced query
+        </label>
+        <!-- /advanced -->
+        <div class="refresh-wrap">
+          <button id="refresh" type="button">Refresh</button>
+          <small id="last-updated"></small>
+        </div>
+      </div>
+      <div class="filter-row">
+        <div class="eta-controls">
+          <span>ETA:</span>
+          <button data-eta="">Any</button>
+          <button data-eta="60">&lt;= 1h</button>
+          <button data-eta="120">&lt;= 2h</button>
+          <button data-eta="240">&lt;= 4h</button>
+        </div>
+        <div class="toggle-group">
+          <label class="toggle"><input id="hide-empty" type="checkbox" checked> Hide empty projects</label>
+          <label class="toggle"><input id="done" type="checkbox"> Show completed items</label>
+          <button id="project-filter" class="icon-button" type="button" aria-label="Select projects" title="Showing all projects"><span class="list-icon" aria-hidden="true"><span></span><span></span><span></span></span></button>
+          <button id="help" class="icon-button" type="button" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (F1)">?</button>
+        </div>
+      </div>
+      <p id="project-summary" class="project-summary"></p>
+      <p id="error" role="alert"></p>
+    </div>
+    <div class="board-chrome">
+      <div id="board-indicator-left" class="board-indicator" aria-hidden="true">&#x2190;</div>
+      <div id="board-indicator-right" class="board-indicator" aria-hidden="true">&#x2192;</div>
+      <p id="board-empty" class="board-empty">No matching items.</p>
+      <div id="board" class="hide-empty-projects"></div>
+    </div>
+  </main>
+  <button id="help-prompt" type="button"><span class="with-keyboard">Press F1 for help</span><span class="without-keyboard">Help</span></button>
+  <footer class="credit"><a href="https://ionzero.com" target="_blank" rel="noopener">pstatus, brought to you by Jay Kuri @ ionzero.com</a></footer>
+  <dialog id="modal"></dialog>
+  <dialog id="project-selector" class="project-selector-dialog">
+    <form method="dialog" class="project-selector-form">
+      <header class="project-selector-header">
+        <h2>Display Projects</h2>
+        <p>Select which project columns appear on the dashboard.</p>
+      </header>
+      <div class="project-selector-actions" aria-label="Bulk project selection">
+        <button id="project-select-all" type="button">Select all</button>
+        <button id="project-select-none" type="button">Select none</button>
+      </div>
+      <div id="project-selector-list" class="project-selector-list"></div>
+      <footer class="project-selector-footer">
+        <button id="project-cancel" type="button">Cancel</button>
+        <button id="project-apply" type="button">Apply</button>
+      </footer>
+    </form>
+  </dialog>
+  <dialog id="help-dialog" aria-labelledby="help-title">
+    <header class="help-header">
+      <h2 id="help-title">Help</h2>
+      <button type="button" class="help-close" aria-label="Close help">&times;</button>
+    </header>
+    <div class="help-tabs" role="tablist" aria-label="Help">
+      <button type="button" role="tab" id="help-tab-shortcuts" aria-controls="help-shortcuts">Keyboard shortcuts</button>
+      <button type="button" role="tab" id="help-tab-instructions" aria-controls="help-instructions">Instructions</button>
+    </div>
+    <div id="help-shortcuts" class="help-panel help-groups" role="tabpanel" aria-labelledby="help-tab-shortcuts" tabindex="0"></div>
+    <div id="help-instructions" class="help-panel help-text" role="tabpanel" aria-labelledby="help-tab-instructions" tabindex="0">
+      <p>pstatus shows the todos and status of all your projects on one board. Everything is kept in plain text files next to your work, so you can change it <span class="help-edit">here, </span>in any text editor, or from the command line.</p>
+
+      <section class="help-edit">
+        <h3>Using the board</h3>
+        <ul>
+          <li><b>Add an item:</b> click the <b>+</b> at the top or bottom of a project.</li>
+          <li><b>Open an item:</b> click its card. Then click whatever you want to change: the status at the top, the notes, or a checklist entry.</li>
+          <li><b>Edit everything else:</b> click <b>Edit</b> in the open card for the description, ETA, type and other tags.</li>
+          <li><b>Save:</b> a new status and checklist ticks are saved at once. For other changes, click <b>Save</b>.</li>
+          <li><b>See finished items:</b> tick <b>Show completed items</b>.</li>
+        </ul>
+      </section>
+      <section class="help-read">
+        <h3>Changing items</h3>
+        <p>This board is read-only. To change items in the browser, run this and use the page that opens:</p>
+        <pre>pstatus board --edit -o</pre>
+      </section>
+
+      <section>
+        <h3>Finding things</h3>
+        <p>Type any words in the search field. To look in one field, use its name:</p>
+        <dl class="help-examples">
+          <dt><code>status:WIP</code></dt><dd>Items in progress</dd>
+          <dt><code>eta:1h</code></dt><dd>Items that take an hour or less</dd>
+          <dt><code>type:code</code></dt><dd>Items with that tag. Any tag works</dd>
+        </dl>
+        <!-- advanced -->
+        <p>For more, tick <b>Advanced query</b>, or start with <code>$</code>, and write a <a href="https://getdtl.org/">DTL</a> expression about <code>$item</code>, as with <code>pstatus --where</code>:</p>
+        <dl class="help-examples">
+          <dt><code>$item.status == "WIP" &amp;&amp; $item.derived.etaMinutes &lt;= 30</code></dt><dd>Work in progress that fits in half an hour</dd>
+          <dt><code>$item.metadata.id =~ /^AUTH-/</code></dt><dd>Items with an id that starts with AUTH-</dd>
+        </dl>
+        <!-- /advanced -->
+      </section>
+
+      <section>
+        <h3>Where your items are</h3>
+        <p>Each project has one or more status files. Unless you choose other names, pstatus looks for <code>STATUS.md</code>, <code>TODO.md</code>, <code>.pstatus.md</code>, <code>.todo</code> and <code>.pstatus</code>. Open a card to see which file and line it comes from, after <b>Source</b>.</p>
+        <p>A status file looks like this:</p>
+        <pre># My project
+
+---
+2026-12-16 TODO: Test the signup page ETA:30m type:test
+
+Notes go here, as long as you like.
+
+- [x] Create an account
+- [ ] Reset the password</pre>
+        <p>Start each item with a line that holds only <code>---</code>. The status is <code>TODO</code>, <code>WIP</code>, <code>BLOCKED</code> or <code>DONE</code>. Tags such as <code>ETA:30m</code> go at the end of the first line.</p>
+      </section>
+
+      <section>
+        <h3>Choosing which projects to show</h3>
+        <p class="help-config"></p>
+        <p>pstatus uses the first configuration it finds:</p>
+        <ol>
+          <li>the file you name with <code>-c</code></li>
+          <li>the file that the <code>PSTATUS_CONFIG</code> environment variable names</li>
+          <li><code>pstatus.conf</code> in the directory where you start pstatus</li>
+        </ol>
+        <p>Without one, it shows the status files in and below that directory. To make your own, start from the built-in settings:</p>
+        <pre>pstatus config --print-default &gt; pstatus.conf</pre>
+      </section>
+
+      <section>
+        <h3>From the command line</h3>
+        <dl class="help-examples">
+          <dt><code>pstatus</code></dt><dd>List what is open where you are</dd>
+          <dt><code>pstatus init</code></dt><dd>Create a status file with an example</dd>
+          <dt><code>pstatus add "text"</code></dt><dd>Add an item</dd>
+          <dt><code>pstatus A2 done</code></dt><dd>Complete item A2</dd>
+          <dt><code>pstatus help</code></dt><dd>Show all commands, and which files are in use</dd>
+        </dl>
+        <p>To see open items whenever you <code>cd</code> into a project, add this line to the end of <code>~/.bashrc</code>:</p>
+        <pre>eval "$(pstatus shell-init)"</pre>
+      </section>
+
+      <p>The full guide is on the <a href="https://www.npmjs.com/package/pstatus-js" target="_blank" rel="noopener">pstatus page on npm</a>.</p>
+    </div>
+  </dialog>
+  <div id="hints" aria-hidden="true" hidden></div>
+  <dialog id="add-dialog">
+    <form class="add-form">
+      <h2 id="add-title"></h2>
+      <label hidden>Project <select id="add-project"></select></label>
+      <label hidden>File <select id="add-source"></select></label>
+      <label>What needs doing? <input id="add-text" type="text" autocomplete="off"></label>
+      <p class="edit-hint">Put tags at the end, for example <code>ETA:1h type:code</code>.</p>
+      <div class="checklist-edit" role="group" aria-label="Checklist">
+        <span class="edit-label">Checklist</span>
+        <div class="edit-entries"></div>
+        <button type="button" class="edit-small edit-add-entry">+ Add entry</button>
+      </div>
+      <label class="notes-edit">Notes <textarea rows="4"></textarea></label>
+      <p id="add-error" class="edit-error" role="alert"></p>
+      <footer>
+        <button id="add-cancel" type="button">Cancel</button>
+        <button type="submit" class="primary">Add</button>
+      </footer>
+    </form>
+  </dialog>
+  <datalist id="eta-options"><option value="15m"><option value="30m"><option value="1h"><option value="2h"><option value="4h"></datalist>
+  <datalist id="type-options"></datalist>
+  <datalist id="tag-options"></datalist>
+  <p id="toast" role="status"></p>
+  <template id="template-column">
+    <section class="column">
+      <header class="column-header">
+        <h2 class="column-title"></h2>
+        <button class="column-add" type="button">+</button>
+      </header>
+      <div class="column-body"></div>
+      <button class="column-add column-add-bottom" type="button">+</button>
+    </section>
+  </template>
+  <template id="template-card">
+    <button class="card" type="button">
+      <b class="card-status"></b>
+      <span class="card-title"></span>
+      <div class="card-progress-slot"></div>
+      <span class="card-footer">
+        <small class="card-id"></small>
+        <small class="card-label"></small>
+        <small class="card-claimed"></small>
+        <small class="card-eta"></small>
+      </span>
+    </button>
+  </template>
+  <template id="template-progress">
+    <div class="progress-wrap">
+      <div class="progress-label"></div>
+      <div class="progress"><span></span></div>
+    </div>
+  </template>
+  <template id="template-empty-column">
+    <p class="empty">No matching items.</p>
+  </template>
+  <template id="template-detail">
+    <div class="detail-root">
+      <button id="close" aria-label="Close details">&times;</button>
+      <header class="detail-header">
+        <div class="detail-title-block">
+          <p class="detail-status"></p>
+          <h2 class="detail-title"></h2>
+        </div>
+        <div class="detail-eta"></div>
+      </header>
+      <div class="detail-meta">
+        <p class="detail-id"><b>Item:</b> <span class="detail-id-value"></span></p>
+        <p class="detail-project"><b>Project:</b> <span class="detail-project-name"></span> <span class="detail-label"></span></p>
+        <p class="detail-date"><b>Date:</b> <span class="detail-date-value"></span></p>
+        <p class="source"><b>Source:</b> <span class="detail-source-file"></span>:<span class="detail-source-line"></span></p>
+      </div>
+      <div class="detail-progress-slot"></div>
+      <dl class="detail-metadata"></dl>
+      <div class="status-menu editor-only" popover role="menu" aria-label="Status">
+        <button type="button" role="menuitemradio" data-status="TODO">TODO</button>
+        <button type="button" role="menuitemradio" data-status="WIP">WIP</button>
+        <button type="button" role="menuitemradio" data-status="BLOCKED">BLOCKED</button>
+        <button type="button" role="menuitemradio" data-status="DONE">DONE</button>
+      </div>
+      <form class="detail-edit">
+        <fieldset>
+          <div id="edit-controls" class="edit-controls editor-only" hidden>
+            <div class="detail-statuses" role="group" aria-label="Status">
+              <button type="button" data-status="TODO">TODO</button>
+              <button type="button" data-status="WIP">WIP</button>
+              <button type="button" data-status="BLOCKED">BLOCKED</button>
+              <button type="button" data-status="DONE">DONE</button>
+            </div>
+            <div class="edit-fields">
+              <label>Description <input name="description" type="text" autocomplete="off"></label>
+              <div class="edit-pair">
+                <label>ETA <input name="eta" type="text" list="eta-options" placeholder="30m, 1.5h, 2h30m" autocomplete="off"></label>
+                <label>Type <input name="type" type="text" list="type-options" autocomplete="off"></label>
+              </div>
+              <p class="edit-eta-note edit-hint" hidden>This ETA will be kept, but time filters only understand values such as 30m, 1.5h or 2h30m.</p>
+              <div class="edit-tags" role="group" aria-label="Other tags">
+                <span class="edit-label">Other tags</span>
+                <div class="edit-tag-rows"></div>
+                <button type="button" class="edit-small edit-add-tag">+ Add tag</button>
+              </div>
+            </div>
+          </div>
+          <section class="checklist detail-checklist">
+            <h3>Checklist</h3>
+            <ul></ul>
+            <button type="button" class="quick-add quick-add-entry editor-only"></button>
+            <div class="checklist-edit editor-only" role="group" aria-label="Checklist" hidden>
+              <div class="edit-entries"></div>
+              <button type="button" class="edit-small edit-add-entry">+ Add entry</button>
+            </div>
+          </section>
+          <section class="detail-notes">
+            <h3>Notes</h3>
+            <article class="detail-body"></article>
+            <button type="button" class="quick-add quick-add-notes editor-only">+ Add notes</button>
+            <div class="notes-edit editor-only" hidden>
+              <textarea rows="4" aria-label="Notes"></textarea>
+              <p class="edit-mixed edit-hint" hidden>The checklist entries are mixed in with these notes, so edit them here. Start a line with <code>- [ ]</code> to add one.</p>
+            </div>
+          </section>
+          <div class="edit-bottom editor-only">
+            <div class="edit-text">
+              <label for="full-text">Full text</label>
+              <button type="button" class="edit-toggle" aria-expanded="false" aria-controls="edit-controls">Edit</button>
+              <input id="full-text" name="text" type="text" autocomplete="off" spellcheck="false">
+            </div>
+            <p class="edit-problem edit-error" role="status"></p>
+            <p class="detail-error edit-error" role="alert"></p>
+            <div class="edit-actions">
+              <button type="button" class="detail-claim"></button>
+              <button type="button" class="detail-remove">Delete</button>
+              <span class="edit-message" role="status"></span>
+              <button type="button" class="edit-undo" aria-label="Undo changes" title="Undo changes" hidden>
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>
+              </button>
+              <button type="submit" class="edit-save">Save</button>
+            </div>
+            <div class="edit-leave" role="alertdialog" aria-label="Unsaved changes" hidden>
+              <p>You have unsaved changes.</p>
+              <button type="button" class="leave-discard">Discard</button>
+              <button type="button" class="leave-stay">Keep editing</button>
+              <button type="button" class="primary leave-save">Save and close</button>
+            </div>
+          </div>
+        </fieldset>
+      </form>
+    </div>
+  </template>
+  <template id="template-checklist-item">
+    <li>
+      <span class="mark"></span>
+      <span class="checklist-text"></span>
+    </li>
+  </template>
+  <template id="template-entry-row">
+    <div class="edit-entry-row">
+      <input type="checkbox" aria-label="Done">
+      <input type="text" aria-label="Checklist entry" autocomplete="off">
+      <button type="button" aria-label="Remove entry" title="Remove entry">&times;</button>
+    </div>
+  </template>
+  <template id="template-tag-row">
+    <div class="edit-tag-row">
+      <input type="text" aria-label="Tag name" placeholder="name" list="tag-options" autocomplete="off">
+      <span aria-hidden="true">:</span>
+      <input type="text" aria-label="Tag value" placeholder="value" autocomplete="off">
+      <button type="button" aria-label="Remove tag" title="Remove tag">&times;</button>
+    </div>
+  </template>
+  <template id="template-metadata-item">
+    <div class="metadata-pill">
+      <span class="metadata-key"></span>
+      <span class="metadata-sep">:</span>
+      <span class="metadata-value"></span>
+    </div>
+  </template>
+  <template id="template-detail-eta">
+    <div class="detail-eta-inner">
+      <span>ETA</span>
+      <strong></strong>
+    </div>
+  </template>
+  {{EMBEDDED_DATA}}
+  {{DTL_SCRIPT}}
+  <script>{{KEYS_SCRIPT}}</script>
+  {{EDITOR_SCRIPT}}
+  <script>{{SCRIPT}}</script>
+</body>
+</html>

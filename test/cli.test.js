@@ -1,3 +1,4 @@
+import "./env.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -7,7 +8,7 @@ import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 
 const exec = promisify(execFile);
-const repo = "/opt/card/dev/projects/pstatus";
+const repo = path.resolve(import.meta.dirname, "..");
 
 function startCli(args) {
   const child = spawn("node", ["bin/pstatus.js", ...args], { cwd: repo, stdio: ["ignore", "pipe", "pipe"] });
@@ -45,128 +46,74 @@ async function stopCli(child) {
   await new Promise((resolve) => child.once("exit", resolve));
 }
 
-test("--static-project exports only the requested project", async () => {
+test("board --static with --project exports only that project", async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), "pstatus-cli-"));
-  const projectA = path.join(root, "A.md");
-  const projectB = path.join(root, "B.md");
   const configPath = path.join(root, "pstatus.json");
   const outputFile = path.join(root, "single.html");
-  await writeFile(projectA, "---\n2026-08-20: TODO: Task A.\n");
-  await writeFile(projectB, "---\n2026-08-21: TODO: Task B.\n");
+  await writeFile(path.join(root, "A.md"), "---\n2026-08-20: TODO: Task A.\n");
+  await writeFile(path.join(root, "B.md"), "---\n2026-08-21: TODO: Task B.\n");
   await writeFile(configPath, JSON.stringify({ files: { Alpha: ["A.md"], Beta: ["B.md"] }, output: "out", page_title: "PStatus" }));
-  await exec("node", ["bin/pstatus.js", "-c", configPath, "-r", "--overwrite-on-error", "--static", outputFile, "--static-project", "Beta"], { cwd: repo });
+  const { stdout } = await exec("node", ["bin/pstatus.js", "-c", configPath, "--project", "Beta", "board", "--static", outputFile], { cwd: repo });
+  assert.match(stdout, /Wrote .*single\.html/);
   const html = await readFile(outputFile, "utf8");
   assert.match(html, /"name":"Beta"/);
   assert.doesNotMatch(html, /"name":"Alpha"/);
   assert.match(html, /Task B/);
   assert.doesNotMatch(html, /Task A/);
+  // A file to share has the simple search, unless it is asked for.
+  assert.doesNotMatch(html, /id="advanced"/);
+  await exec("node", ["bin/pstatus.js", "-c", configPath, "board", "--static", outputFile, "--advanced"], { cwd: repo });
+  assert.match(await readFile(outputFile, "utf8"), /id="advanced"/);
 });
 
-test("--static-project requires --static", async () => {
-  const root = await mkdtemp(path.join(os.tmpdir(), "pstatus-cli-"));
-  const projectA = path.join(root, "A.md");
-  const configPath = path.join(root, "pstatus.json");
-  await writeFile(projectA, "---\n2026-08-20: TODO: Task A.\n");
-  await writeFile(configPath, JSON.stringify({ files: { Alpha: ["A.md"] }, output: "out" }));
-  await assert.rejects(
-    exec("node", ["bin/pstatus.js", "-c", configPath, "-r", "--overwrite-on-error", "--static-project", "Alpha"], { cwd: repo }),
-    /--static-project requires --static/
-  );
+test("board refuses args that do not fit together", async () => {
+  for (const [args, message] of [[[], /board requires at least one argument/], [["--watch"], /--watch refreshes a served board/], [["--static", "x.html", "--edit"], /does not go with --edit/], [["--frob"], /board does not know "--frob"/]]) {
+    await assert.rejects(exec("node", ["bin/pstatus.js", "board", ...args], { cwd: repo }), message);
+  }
 });
 
-test("-l lists project query tokens", async () => {
+test("projects lists every status file with its names, once per project", async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), "pstatus-cli-"));
-  const projectA = path.join(root, "A.md");
-  const projectB = path.join(root, "B.md");
+  const projectA = path.join(root, "A.md"), projectB = path.join(root, "B.md");
   const configPath = path.join(root, "pstatus.json");
   await writeFile(projectA, "---\n2026-08-20: TODO: Task A.\n");
   await writeFile(projectB, "---\n2026-08-21: TODO: Task B.\n");
-  await writeFile(configPath, JSON.stringify({ files: { Alpha: ["A.md"], "Beta Team": ["B.md"] }, output: "out" }));
-  await exec("node", ["bin/pstatus.js", "-c", configPath, "-r", "--overwrite-on-error"], { cwd: repo });
-  const { stdout } = await exec("node", ["bin/pstatus.js", "-c", configPath, "-l"], { cwd: repo });
-  assert.equal(stdout.trim(), `"project:Alpha"\n"project:Beta Team"`);
+  await writeFile(configPath, JSON.stringify({ files: { Alpha: ["A.md", { label: "again", file: "A.md" }], "Beta Team": [{ label: "api", file: "B.md" }] }, output: "out" }));
+  const { stdout } = await exec("node", ["bin/pstatus.js", "-c", configPath, "all", "projects"], { cwd: repo });
+  assert.deepEqual(stdout.trim().split("\n"), [`${projectA}\tAlpha:0`, `${projectA}\tAlpha:1\tAlpha:again`, `${projectB}\tBeta Team\tBeta Team:0\tBeta Team:api`]);
 });
 
-test("-f lists configured source files without requiring a snapshot", async () => {
+test("a list keeps the order of the file, and shows the file's label", async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), "pstatus-cli-"));
-  const projectA = path.join(root, "A.md");
-  const projectB = path.join(root, "B.md");
   const configPath = path.join(root, "pstatus.json");
-  await writeFile(projectA, "---\n2026-08-20: TODO: Task A.\n");
-  await writeFile(projectB, "---\n2026-08-21: TODO: Task B.\n");
-  await writeFile(configPath, JSON.stringify({
-    files: {
-      Alpha: ["A.md", { label: "again", file: "A.md" }],
-      Beta: [{ label: "api", file: "B.md" }]
-    },
-    output: "out"
-  }));
-
-  const { stdout } = await exec("node", ["bin/pstatus.js", "-c", configPath, "-f"], { cwd: repo });
-  assert.equal(stdout.trim(), `${projectA}\n${projectB}`);
-});
-
-test("cli output sorts records within a project by lowest eta first", async () => {
-  const root = await mkdtemp(path.join(os.tmpdir(), "pstatus-cli-"));
-  const projectA = path.join(root, "A.md");
-  const configPath = path.join(root, "pstatus.json");
-  await writeFile(projectA, "---\n2026-08-20: TODO: Slower task. ETA:2h\n---\n2026-08-20: TODO: Faster task. ETA:30m\n---\n2026-08-20: TODO: No eta task.\n");
+  await writeFile(path.join(root, "A.md"), "---\n2026-08-20: TODO: Slower task. ETA:2h\n---\n2026-08-20: TODO: Faster task. ETA:30m\n---\n2026-08-20: TODO: No eta task.\n");
   await writeFile(configPath, JSON.stringify({ files: { Alpha: [{ label: "backend", file: "A.md" }] }, output: "out" }));
-  const { stdout } = await exec("node", ["bin/pstatus.js", "-c", configPath, "-r", "--overwrite-on-error"], { cwd: repo });
-  const lines = stdout.trim().split("\n");
-  assert.match(lines[0], /backend: Faster task/);
-  assert.match(lines[1], /backend: Slower task/);
-  assert.match(lines[2], /No eta task/);
+  const { stdout } = await exec("node", ["bin/pstatus.js", "-c", configPath, "all"], { cwd: repo });
+  const lines = stdout.trim().split("\n").slice(1);
+  assert.match(lines[0], /A1 .*backend: Slower task/);
+  assert.match(lines[1], /A2 .*backend: Faster task/);
+  assert.match(lines[2], /A3 .*backend: No eta task/);
 });
 
-test("-s serves the generated dashboard and snapshot", async () => {
+test("board --serve reads the files at every request", async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), "pstatus-cli-"));
   const projectA = path.join(root, "A.md");
   const configPath = path.join(root, "pstatus.json");
   await writeFile(projectA, "---\n2026-08-20: TODO: Served task.\n");
-  await writeFile(configPath, JSON.stringify({ files: { Alpha: ["A.md"] }, output: "out", dashboard: "out/index.html" }));
-
-  const child = startCli(["-c", configPath, "-r", "--overwrite-on-error", "-s", "--port", "0"]);
+  await writeFile(configPath, JSON.stringify({ files: { Alpha: ["A.md"] }, output: "out" }));
+  const child = startCli(["-c", configPath, "board", "--serve", "--port", "0", "--watch", "1"]);
   try {
-    const stderr = await waitForStderr(child, /Serving .* at (http:\/\/[^\s]+)/);
-    const [, url] = /Serving .* at (http:\/\/[^\s]+)/.exec(stderr);
-    const [html, jsonResponse] = await Promise.all([
-      fetch(url).then((response) => response.text()),
-      fetch(new URL("pstatus-data.json", url))
-    ]);
-    const json = await jsonResponse.json();
-    const unchanged = await fetch(new URL("pstatus-data.json", url), { headers: { "if-none-match": jsonResponse.headers.get("etag") } });
+    const stderr = await waitForStderr(child, /Board at (http:\/\/[^\s]+)/);
+    const [, url] = /Board at (http:\/\/[^\s]+)/.exec(stderr);
+    assert.match(url, /\?watch=1$/);
+    const html = await fetch(url).then((response) => response.text());
     assert.match(html, /Cross-project status dashboard/);
-    assert.equal(json.projects[0].records[0].title, "Served task.");
-    assert.equal(unchanged.status, 304);
-  } finally {
-    await stopCli(child);
-  }
-});
-
-test("-w regenerates when a configured status file changes", async () => {
-  const root = await mkdtemp(path.join(os.tmpdir(), "pstatus-cli-"));
-  const projectA = path.join(root, "A.md");
-  const configPath = path.join(root, "pstatus.json");
-  const snapshotPath = path.join(root, "out", "pstatus-data.json");
-  await writeFile(projectA, "---\n2026-08-20: TODO: Initial task.\n");
-  await writeFile(configPath, JSON.stringify({ files: { Alpha: ["A.md"] }, output: "out", dashboard: "out/index.html" }));
-
-  const child = startCli(["-c", configPath, "--overwrite-on-error", "-w"]);
-  try {
-    await waitForStderr(child, /Regenerated/);
+    const data = () => fetch(new URL("/pstatus-data.json", url)).then((response) => response.json());
+    assert.equal((await data()).projects[0].records[0].title, "Served task.");
     await writeFile(projectA, "---\n2026-08-20: TODO: Updated task.\n");
-    await waitForStderr(child, /Regenerated/, 2);
-    const snapshot = JSON.parse(await readFile(snapshotPath, "utf8"));
-    assert.equal(snapshot.projects[0].records[0].title, "Updated task.");
+    assert.equal((await data()).projects[0].records[0].title, "Updated task.");
+    assert.equal((await fetch(new URL("/api/items", url), { method: "POST" })).status, 404);
   } finally {
     await stopCli(child);
   }
-});
-
-test("-w rejects non-positive refresh intervals", async () => {
-  await assert.rejects(
-    exec("node", ["bin/pstatus.js", "-w", "0"], { cwd: repo }),
-    /-w interval requires a positive number of seconds/
-  );
 });

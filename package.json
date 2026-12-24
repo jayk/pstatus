@@ -1,7 +1,8 @@
 {
   "name": "pstatus-js",
-  "version": "1.3.0",
-  "description": "Read Markdown status and todo files across multiple local projects with a CLI, JSON snapshots, and a read-only HTML dashboard.",
+  "version": "2.0.0",
+  "description": "A local-first task tracker for Markdown status files, with a CLI and editable or read-only project dashboards.",
+  "author": "Jay Kuri",
   "license": "BSD-3-Clause",
   "type": "module",
   "bin": {
@@ -16,23 +17,29 @@
   },
   "homepage": "https://github.com/jayk/pstatus",
   "keywords": [
-    "status",
-    "project-status",
-    "task-tracking",
+    "todo",
+    "task-management",
+    "task-tracker",
+    "project-management",
     "dashboard",
     "kanban",
     "markdown",
     "cli",
+    "local-first",
+    "status-tracking",
+    "checklist",
     "productivity",
-    "static-html",
+    "static-dashboard",
     "snapshot"
   ],
   "scripts": {
-    "test": "node --test"
+    "test": "node --test test/*.test.js"
   },
   "files": [
     "bin/",
     "src/",
+    "schema/",
+    "skills/",
     "README.md"
   ],
   "engines": {
@@ -40,5 +47,8 @@
   },
   "publishConfig": {
     "access": "public"
+  },
+  "dependencies": {
+    "dtl-js": "^6.0.0"
   }
 }

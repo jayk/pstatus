@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/jayk/pstatus/master/schema/snapshot.schema.json",
+  "title": "pstatus snapshot",
+  "description": "The status of all configured projects, generated from their Markdown status files. The status files are the source of truth: pstatus replaces the whole snapshot when one of them or the configuration changes, so anything another tool adds here is lost then. Additional properties are allowed.",
+  "type": "object",
+  "required": ["format", "generated", "config", "files", "projects", "warnings"],
+  "properties": {
+    "format": { "const": 2, "description": "The version of this format. It changes when existing properties change or go away, not when new ones are added." },
+    "generated": { "type": "string", "format": "date-time", "description": "When the status files were read, in UTC." },
+    "config": { "type": ["string", "null"], "description": "The configuration file, shortened to its last directories. Null without a configuration." },
+    "files": { "type": "array", "items": { "$ref": "#/$defs/file" }, "description": "The configured status files in order, also those that could not be read." },
+    "projects": { "type": "array", "items": { "$ref": "#/$defs/project" } },
+    "warnings": { "type": "array", "items": { "type": "string" }, "description": "Lines in status files that were not understood. Each starts with the file." }
+  },
+  "$defs": {
+    "status": { "enum": ["TODO", "WIP", "BLOCKED", "DONE"] },
+    "letter": { "type": "string", "pattern": "^[A-Z]+$", "description": "The status file's letter: its place in the configuration, or in the order in which a scan finds it." },
+    "file": {
+      "type": "object",
+      "required": ["letter", "file", "key", "project", "label", "mtime", "size"],
+      "properties": {
+        "letter": { "$ref": "#/$defs/letter" },
+        "file": { "type": "string", "description": "The path, shortened to the number of directories in source_path_depth." },
+        "key": { "type": "string", "description": "Identifies the file without revealing its location. Do not rely on how it is made." },
+        "project": { "type": "string", "description": "The name of the project it belongs to." },
+        "label": { "type": ["string", "null"], "description": "The label from the configuration." },
+        "mtime": { "type": ["number", "null"], "description": "Modification time in milliseconds since 1970, to notice changes. Null if the file could not be read." },
+        "size": { "type": ["integer", "null"], "description": "Size in bytes. Null if the file could not be read." }
+      }
+    },
+    "project": {
+      "type": "object",
+      "required": ["name", "statusFile", "statusFiles", "records"],
+      "properties": {
+        "name": { "type": "string" },
+        "statusFile": { "type": "string", "description": "The first of statusFiles." },
+        "statusFiles": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+        "records": { "type": "array", "items": { "$ref": "#/$defs/item" }, "description": "The items, in the order of their files and their place in them." }
+      }
+    },
+    "item": {
+      "type": "object",
+      "required": ["identifiers", "kind", "date", "status", "title", "body", "metadata", "checklist", "derived", "source"],
+      "properties": {
+        "identifiers": {
+          "type": "array", "minItems": 1, "items": { "type": "string" },
+          "description": "Names for the item. The first is the one to show, and any of them can be used to refer to it, ignoring case. pstatus gives the letter of the file with the item's place in it (A2), the project with the same number (web/2), and then every id tag from the status file. A name may occur on several items, and is then ambiguous."
+        },
+        "kind": { "enum": ["dated", "checklist"], "description": "Whether the item has a dated line of its own, or is a line of a CHECKLIST part." },
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "The date of the item's line, or for a checklist item the date of its CHECKLIST line." },
+        "status": { "$ref": "#/$defs/status" },
+        "title": { "type": "string", "minLength": 1 },
+        "label": { "type": "string", "description": "The label of the item's file, if the configuration has one." },
+        "body": { "type": "string", "description": "Notes and checklist as Markdown, without HTML." },
+        "metadata": {
+          "type": "object",
+          "description": "The name:value tags, with names in lower case and values decoded: a value written as ?Jay%20Kuri is Jay Kuri. A tag that occurs more than once has an array. claimed holds who has claimed the item, and id its own names.",
+          "additionalProperties": { "anyOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" } }] }
+        },
+        "checklist": {
+          "type": "array",
+          "items": {
+            "type": "object", "required": ["done", "text"],
+            "properties": { "done": { "type": "boolean" }, "text": { "type": "string" } }
+          }
+        },
+        "derived": {
+          "type": "object",
+          "required": ["checklistTotal", "checklistCompleted", "checklistPercent", "checklistHasBlockedItem"],
+          "properties": {
+            "etaMinutes": { "type": "integer", "description": "The eta tag in minutes, if it is a duration." },
+            "checklistTotal": { "type": "integer" },
+            "checklistCompleted": { "type": "integer" },
+            "checklistPercent": { "type": "integer", "minimum": 0, "maximum": 100 },
+            "checklistHasBlockedItem": { "type": "boolean" }
+          }
+        },
+        "source": {
+          "type": "object", "required": ["file", "line", "letter"],
+          "properties": {
+            "file": { "type": "string", "description": "The same shortened path as in files." },
+            "line": { "type": "integer", "minimum": 1, "description": "The line of the item when the file was read." },
+            "letter": { "$ref": "#/$defs/letter" }
+          }
+        }
+      }
+    }
+  }
+}
