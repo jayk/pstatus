@@ -30,7 +30,10 @@
     "checklist",
     "productivity",
     "static-dashboard",
-    "snapshot"
+    "snapshot",
+    "agents",
+    "agents-todo",
+    "agents-task"
   ],
   "scripts": {
     "test": "node --test test/*.test.js"
