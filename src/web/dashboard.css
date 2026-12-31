@@ -1279,6 +1279,80 @@ button.detail-status:focus-visible {
   background: #35131a;
 }
 
+/* Announcements of what changed. They only inform, so clicks go through to what is under them. */
+#activity-completed,
+#activity-log {
+  position: fixed;
+  right: 1.5rem;
+  z-index: 9;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  width: min(24rem, calc(100vw - 3rem));
+  pointer-events: none;
+}
+
+/* Both are on the right, where they cover the least: finished items at the top, the rest at the bottom. */
+#activity-completed { top: 1rem; }
+#activity-log { bottom: 3rem; }
+
+.activity-item {
+  --activity-color: var(--accent);
+  padding: 0.7rem 1rem;
+  border: 1px solid var(--activity-color);
+  border-left-width: 6px;
+  border-radius: 0.8rem;
+  background: var(--panel-bg-elevated);
+  box-shadow: var(--shadow);
+}
+
+.activity-item p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.activity-item small {
+  color: var(--text-muted);
+}
+
+.activity-item.claimed,
+.activity-item.started { --activity-color: var(--accent-strong); }
+.activity-item.blocked,
+.activity-item.removed { --activity-color: var(--danger); }
+
+.activity-item.completed {
+  --activity-color: var(--success);
+  background: #0f2a22;
+}
+
+.activity-item.completed p::before {
+  content: "\2713\00a0\00a0";
+  color: var(--success);
+}
+
+/* A card that left the board, shown over its old place while it goes. */
+.card-leaving {
+  position: fixed;
+  z-index: 8;
+  margin: 0;
+  pointer-events: none;
+}
+
+.card-leaving.completed {
+  border-color: var(--success);
+  background: #0f2a22;
+}
+
+.card-leaving.completed .card-status {
+  font-size: 0;
+}
+
+.card-leaving.completed .card-status::before {
+  content: "\2713\00a0 DONE:";
+  font-size: 1rem;
+  color: var(--success);
+}
+
 #hints {
   position: fixed;
   inset: 0;

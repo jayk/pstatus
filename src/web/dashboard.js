@@ -14,6 +14,7 @@ const currentUser = __PSTATUS_USER__;
 const editRefreshSeconds = 5;
 const order = { BLOCKED: 0, WIP: 1, TODO: 2, DONE: 3 };
 const projectSelectionKey = "pstatus:selected-projects:" + location.pathname;
+const activityKey = "pstatus:show-activity:" + location.pathname;
 
 function loadData() {
   if (embedded) return Promise.resolve(embedded);
@@ -249,6 +250,22 @@ function saveProjectSelection(selectedNames) {
   }
 }
 
+function loadShowActivity() {
+  try {
+    return localStorage.getItem(activityKey) !== "false";
+  } catch {
+    return true;
+  }
+}
+
+function saveShowActivity(isShown) {
+  try {
+    localStorage.setItem(activityKey, String(isShown));
+  } catch {
+    // The choice still works for this session when storage is unavailable.
+  }
+}
+
 function selectedProjectsForSnapshot(snapshot, selectedNames) {
   return snapshot.projects.filter((project) => selectedNames.has(project.name));
 }
@@ -437,6 +454,7 @@ function createBoardController(snapshot) {
   const lastUpdated = document.querySelector("#last-updated");
   const done = document.querySelector("#done");
   const hideEmpty = document.querySelector("#hide-empty");
+  const showActivity = document.querySelector("#show-activity");
   const projectFilter = document.querySelector("#project-filter");
   const projectSelector = document.querySelector("#project-selector");
   const projectSelectorList = document.querySelector("#project-selector-list");
@@ -481,6 +499,7 @@ function createBoardController(snapshot) {
       undo: undoStatus
     }
   });
+  const activity = createActivity({ board, recordOf });
   let addBody = null;
   let selectedProjectNames = loadProjectSelection();
 
@@ -639,7 +658,7 @@ function createBoardController(snapshot) {
     try {
       const result = await postChange({ ...change, action: "save", ref: record.ref });
       keyboard.follow(record.ref, result.ref);
-      setSnapshot(result.snapshot);
+      setSnapshot(result.snapshot, { ownRefs: [record.ref, result.ref] });
       showToast(message);
       return result;
     } catch (exception) {
@@ -710,7 +729,7 @@ function createBoardController(snapshot) {
       try {
         const result = await postChange({ ...change, ref: record.ref });
         keyboard.follow(record.ref, result.ref);
-        setSnapshot(result.snapshot);
+        setSnapshot(result.snapshot, { ownRefs: [record.ref, result.ref] });
         return result;
       } catch (exception) {
         editor.showError(exception.message);
@@ -1019,7 +1038,7 @@ function createBoardController(snapshot) {
     try {
       const result = await postChange({ action: "add", source: addSource.value, text: addText.value, body: addBody.value() });
       keyboard.select(addProject.value, result.ref);
-      setSnapshot(result.snapshot);
+      setSnapshot(result.snapshot, { ownRefs: [result.ref] });
       addDialog.close();
       showToast("\u2713 Added to " + addProject.value);
     } catch (exception) {
@@ -1173,6 +1192,10 @@ function createBoardController(snapshot) {
     }
     done.onchange = update;
     hideEmpty.onchange = update;
+    // A page that never refreshes has no activity to show.
+    showActivity.closest("label").hidden = Boolean(embedded);
+    showActivity.checked = loadShowActivity();
+    showActivity.onchange = () => saveShowActivity(showActivity.checked);
     projectFilter.onclick = openProjectSelector;
     projectSelectAll.onclick = () => {
       projectCheckboxes().forEach((checkbox) => { checkbox.checked = true; });
@@ -1184,15 +1207,23 @@ function createBoardController(snapshot) {
     projectApply.onclick = applyProjectSelection;
   }
 
-  function setSnapshot(nextSnapshot) {
-    currentSnapshot = nextSnapshot;
-    reconcileProjectSelection();
-    updateLastUpdated();
-    updateProjectFilterButton();
-    update();
+  /** Show another snapshot. ownRefs name the item that was changed on this board, if any. */
+  function setSnapshot(nextSnapshot, { ownRefs = [] } = {}) {
+    const previousSnapshot = currentSnapshot;
+    const redraw = () => {
+      currentSnapshot = nextSnapshot;
+      reconcileProjectSelection();
+      updateLastUpdated();
+      updateProjectFilterButton();
+      update();
+    };
+    // The set, because redraw can replace it when the projects themselves change.
+    const projects = selectedProjectNames;
+    if (projects && showActivity.checked) activity.show(previousSnapshot, nextSnapshot, { redraw, projects, ownRefs });
+    else redraw();
   }
 
-  // Redrawing resets column scrolling, so skip it when a background check finds nothing new.
+  // Redrawing cuts off animations, so skip it when a background check finds nothing new.
   function hasChanged(nextSnapshot) {
     const content = (value) => JSON.stringify({ ...value, generated: null });
     return content(nextSnapshot) !== content(currentSnapshot);
@@ -1207,8 +1238,13 @@ function createBoardController(snapshot) {
     try {
       const snapshot = await loadData();
       if (!manual && keyboard.isBusy()) return;
-      if (snapshot && (manual || !editable || hasChanged(snapshot))) setSnapshot(snapshot);
-      else if (snapshot) error.textContent = "";
+      if (snapshot && (manual || hasChanged(snapshot))) {
+        setSnapshot(snapshot);
+      } else if (snapshot) {
+        currentSnapshot.generated = snapshot.generated;
+        updateLastUpdated();
+        error.textContent = "";
+      }
     } catch (exception) {
       error.textContent = exception.message;
     } finally {
@@ -1244,8 +1280,9 @@ const assetPromise = Promise.all([
   readFile(path.join(srcDir, "dashboard.css"), "utf8"),
   readFile(path.join(srcDir, "dashboard-editor.js"), "utf8"),
   readFile(path.join(srcDir, "dashboard-keys.js"), "utf8"),
+  readFile(path.join(srcDir, "dashboard-activity.js"), "utf8"),
   readFile(createRequire(import.meta.url).resolve("dtl-js/src/js/dist/dtl-transform-browser.min.js"), "utf8")
-]).then(([template, css, editor, keys, dtl]) => ({ template, css, editor, keys, dtl }));
+]).then(([template, css, editor, keys, activity, dtl]) => ({ template, css, editor, keys, activity, dtl }));
 
 function escapeReplacement(value) {
   return value.replaceAll("$", "$$$$");
@@ -1255,7 +1292,7 @@ function escapeReplacement(value) {
  * The dashboard page. `advanced` includes DTL for the advanced query; files to share leave it out to stay small.
  */
 export async function dashboardHtml(snapshot = null, config = {}, { editable = false, advanced = true, user = null, search = "" } = {}) {
-  const { template, css, editor, keys, dtl } = await assetPromise;
+  const { template, css, editor, keys, activity, dtl } = await assetPromise;
   const safe = (value) => JSON.stringify(value).replace(/</g, "\\u003c");
   const embeddedData = (snapshot ? `<script>window.PSTATUS_EMBEDDED_DATA=${safe(snapshot)}</script>` : "") + (search ? `<script>window.PSTATUS_INITIAL_SEARCH=${safe(search)}</script>` : "");
   const pageTitle = config.pageTitle || "PStatus";
@@ -1273,7 +1310,7 @@ export async function dashboardHtml(snapshot = null, config = {}, { editable = f
     .replace("{{STYLES}}", `${css}\n${customCss}`)
     .replace("{{EMBEDDED_DATA}}", embeddedData)
     .replace("{{DTL_SCRIPT}}", () => dtlScript)
-    .replace("{{KEYS_SCRIPT}}", () => keys)
+    .replace("{{KEYS_SCRIPT}}", () => `${keys}\n${activity}`)
     .replace("{{EDITOR_SCRIPT}}", () => editorScript)
     .replace("{{SCRIPT}}", () => runtimeScript);
 }

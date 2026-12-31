@@ -35,6 +35,7 @@
         <div class="toggle-group">
           <label class="toggle"><input id="hide-empty" type="checkbox" checked> Hide empty projects</label>
           <label class="toggle"><input id="done" type="checkbox"> Show completed items</label>
+          <label class="toggle" title="Announce and animate what changes when the board refreshes"><input id="show-activity" type="checkbox" checked> Show activity</label>
           <button id="project-filter" class="icon-button" type="button" aria-label="Select projects" title="Showing all projects"><span class="list-icon" aria-hidden="true"><span></span><span></span><span></span></span></button>
           <button id="help" class="icon-button" type="button" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (F1)">?</button>
         </div>
@@ -51,6 +52,8 @@
   </main>
   <button id="help-prompt" type="button"><span class="with-keyboard">Press F1 for help</span><span class="without-keyboard">Help</span></button>
   <footer class="credit"><a href="https://ionzero.com" target="_blank" rel="noopener">pstatus, brought to you by Jay Kuri @ ionzero.com</a></footer>
+  <div id="activity-completed" role="status"></div>
+  <div id="activity-log" role="status"></div>
   <dialog id="modal"></dialog>
   <dialog id="project-selector" class="project-selector-dialog">
     <form method="dialog" class="project-selector-form">
@@ -91,6 +94,10 @@
           <li><b>Save:</b> a new status and checklist ticks are saved at once. For other changes, click <b>Save</b>.</li>
           <li><b>See finished items:</b> tick <b>Show completed items</b>.</li>
         </ul>
+      </section>
+      <section>
+        <h3>Watching others work</h3>
+        <p>When someone else, or an agent, claims, finishes or changes an item, the board says so and the card moves or lights up. To turn that off, untick <b>Show activity</b>.</p>
       </section>
       <section class="help-read">
         <h3>Changing items</h3>

@@ -260,6 +260,10 @@ pstatus board --edit -o
 
 Use `--port` to choose another port.
 
+### Activity
+
+A served board, editable or not, shows what changes when it refreshes. It announces that `@agent-web completed 'Fix the login page'`, finished cards leave, and others slide to their new places and light up. Items that you change on the board yourself are not announced. If more than six items change at once, as after a `git checkout`, one message gives their number. Untick **Show activity** to turn it all off. If your system is set to reduce motion, the messages stay and the movement does not happen.
+
 ### Read-only
 
 ```sh
