@@ -183,9 +183,9 @@ function createActivity({ board, recordOf }) {
   /** Whether a card is in the part of its column that shows, rather than scrolled out of sight. */
   function isInView(card) {
     const box = card.getBoundingClientRect();
-    const column = card.closest(".column").getBoundingClientRect();
+    const visible = card.closest(".column-body").getBoundingClientRect();
     const middle = (box.top + box.bottom) / 2;
-    return middle > column.top && middle < column.bottom;
+    return middle > visible.top && middle < visible.bottom;
   }
 
   /** Where every card is now, by item key. The cards themselves are kept too, for the ones that leave. */

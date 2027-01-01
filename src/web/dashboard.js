@@ -341,16 +341,15 @@ function createColumnNode(project) {
   });
   if (!project.records.length) node.classList.add("is-empty");
 
+  // The body already has the button that adds an item at the bottom, so everything else goes before it.
   const body = node.querySelector(".column-body");
-  clearChildren(body);
   if (!project.records.length) {
-    body.append(cloneTemplate("#template-empty-column"));
+    body.prepend(cloneTemplate("#template-empty-column"));
     return node;
   }
 
-  project.records.forEach((record, index) => {
-    body.append(createCardNode(record, project.name, index));
-  });
+  const cards = project.records.map((record, index) => createCardNode(record, project.name, index));
+  body.prepend(...cards);
   return node;
 }
 

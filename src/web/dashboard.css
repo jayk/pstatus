@@ -378,7 +378,19 @@ input {
   box-shadow: var(--shadow);
   display: flex;
   flex-direction: column;
-  overflow: auto;
+  overflow: hidden;
+}
+
+/*
+ * The cards scroll in here, so that the heading stays above them. The negative margins let it reach the
+ * edges of the column: the scrollbar belongs there, and a card that lights up needs room around it.
+ */
+.column-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0 -1rem -1rem;
+  padding: 0.75rem 1rem 1rem;
+  overflow: hidden auto;
 }
 
 .column h2 {
@@ -394,11 +406,6 @@ input {
   display: flex;
   gap: 0.5rem;
   align-items: flex-start;
-  margin-bottom: 0.75rem;
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  background: linear-gradient(180deg, rgba(22, 32, 56, 0.98), rgba(22, 32, 56, 0.9));
   padding-bottom: 0.35rem;
 }
 
@@ -422,9 +429,9 @@ input {
 .card.TODO { border-top-color: var(--warning); }
 .card.DONE { border-top-color: var(--done); }
 
-/* The sticky column header would otherwise cover a card that scrolls into view. */
+/* Leave some room around a card that scrolls into view. */
 .card {
-  scroll-margin: 4rem 1rem 1rem;
+  scroll-margin: 1rem;
 }
 
 .card:focus-visible,
@@ -436,6 +443,12 @@ input {
 .card:hover {
   transform: translateY(-1px);
   transition: transform 120ms ease;
+}
+
+/* Only while focusStop measures where a card is. An important rule is stronger than a running animation. */
+#board.cards-in-place .card {
+  transform: none !important;
+  transition: none !important;
 }
 
 .card small {

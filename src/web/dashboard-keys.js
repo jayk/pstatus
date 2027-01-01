@@ -253,6 +253,9 @@ function createKeyboard({ board, search, editable, getConfigName, actions }) {
   const visibleColumns = () => [...board.querySelectorAll(".column")].filter((column) => column.offsetParent);
 
   /** Where the cursor can stop in a column: its cards, then the button that adds one. */
+  /** The part of a column that scrolls, below its heading. */
+  const bodyOf = (column) => column.querySelector(".column-body");
+
   function stopsIn(column) {
     const cards = [...column.querySelectorAll(".card")];
     const buttons = [...column.querySelectorAll(".column-add")];
@@ -262,7 +265,12 @@ function createKeyboard({ board, search, editable, getConfigName, actions }) {
   function focusStop(element) {
     if (!element) return;
     element.focus({ preventScroll: true });
+    // A card that is sliding to a new place is drawn away from where it belongs, and scrollIntoView goes by
+    // where it is drawn. So put the cards in their own places while it measures. This is not visible,
+    // because the browser does not draw anything until the script is done.
+    board.classList.add("cards-in-place");
     element.scrollIntoView({ block: "nearest", inline: "nearest" });
+    board.classList.remove("cards-in-place");
   }
 
   function underPointer(selector) {
@@ -426,12 +434,12 @@ function createKeyboard({ board, search, editable, getConfigName, actions }) {
       redraw = {
         hadFocus: Boolean(focusedIn(".column")),
         left: board.scrollLeft,
-        tops: new Map([...board.querySelectorAll(".column")].map((column) => [column.dataset.project, column.scrollTop]))
+        tops: new Map([...board.querySelectorAll(".column")].map((column) => [column.dataset.project, bodyOf(column).scrollTop]))
       };
     },
     afterRedraw() {
       board.scrollLeft = redraw.left;
-      for (const column of board.querySelectorAll(".column")) column.scrollTop = redraw.tops.get(column.dataset.project) ?? 0;
+      for (const column of board.querySelectorAll(".column")) bodyOf(column).scrollTop = redraw.tops.get(column.dataset.project) ?? 0;
       if (redraw.hadFocus) focusStop(findCursor());
     }
   };
