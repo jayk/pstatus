@@ -1,6 +1,6 @@
 {
   "name": "pstatus-js",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "A local-first task tracker for Markdown status files, with a CLI and editable or read-only project dashboards.",
   "author": "Jay Kuri",
   "license": "BSD-3-Clause",
